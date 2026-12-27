@@ -94,7 +94,7 @@ header {
 nav,
 nav button,
 .identity,
-.missing-icons,
+.exclusive-icons,
 .count,
 .badge,
 .labels span,
@@ -445,8 +445,23 @@ nav button.active:after {
 .labels span {
   gap: 8px;
 }
-.labels svg {
+.labels button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  text-align: left;
+  text-transform: inherit;
+  letter-spacing: inherit;
+}
+.labels button svg {
+  opacity: 0.55;
+}
+.labels button:hover,
+.labels button.active {
   color: var(--gold);
+}
+.labels button.active svg {
+  opacity: 1;
 }
 .hero-row,
 .shared-row {
@@ -458,6 +473,25 @@ nav button.active:after {
 .row:hover,
 .opened .row {
   background: #1b232d;
+}
+.row {
+  position: relative;
+}
+.expand {
+  text-align: left;
+}
+/* Stretches over the row, so anything but a souvenir icon expands the hero. */
+.expand::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.expand:focus-visible {
+  outline: none;
+}
+.expand:focus-visible::after {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
 }
 .opened .chevron {
   transform: rotate(180deg);
@@ -508,7 +542,7 @@ nav button.active:after {
 .segments .filled {
   background: #e7bd77;
 }
-.missing-icons {
+.exclusive-icons {
   gap: 10px;
   font-size: 13px;
 }
@@ -528,6 +562,40 @@ nav button.active:after {
   box-shadow:
     0 0 0 2px var(--green),
     0 0 14px #51eda243;
+}
+.toggle {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  border-radius: 50%;
+}
+.toggle:hover .art {
+  filter: brightness(1.2);
+}
+.toggle:focus-visible {
+  outline-offset: 3px;
+}
+.toggle.got .art {
+  box-shadow:
+    0 0 0 2px var(--green),
+    0 0 0 3px #70d7ac70,
+    0 0 5px 3px #70d7ac59;
+}
+.mark {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--green);
+  color: #0c1a14;
+}
+.mark svg {
+  stroke-width: 4;
 }
 .badge {
   gap: 6px;
@@ -769,7 +837,7 @@ body:has(dialog[open]) {
   .segments {
     width: 56px;
   }
-  .missing-icons {
+  .exclusive-icons {
     gap: 8px;
   }
   .art {
@@ -935,7 +1003,7 @@ body:has(dialog[open]) {
     width: 46px;
     height: 26px;
   }
-  .missing-icons {
+  .exclusive-icons {
     gap: 6px;
   }
   .art {
@@ -945,6 +1013,10 @@ body:has(dialog[open]) {
   .labels {
     font-size: 10px;
     letter-spacing: 0.6px;
+  }
+  .labels button {
+    gap: 2px;
+    letter-spacing: 0;
   }
   .pool-totals {
     font-size: 11px;
@@ -986,7 +1058,7 @@ body:has(dialog[open]) {
   .identity {
     grid-area: identity;
   }
-  .missing-icons {
+  .exclusive-icons {
     grid-area: icons;
     margin-left: 3px;
     gap: 10px;
@@ -1011,11 +1083,13 @@ body:has(dialog[open]) {
     display: flex;
     width: 45px;
   }
-  .labels {
-    display: none;
+  .labels.hero-grid {
+    display: flex;
+    justify-content: space-between;
+    letter-spacing: 0.3px;
   }
-  .hero-row:first-child {
-    border-top: 0;
+  .labels.hero-grid > span {
+    display: none;
   }
   .details {
     padding: 12px;
@@ -1144,7 +1218,7 @@ body:has(dialog[open]) {
     padding: 10px 9px;
     gap: 6px;
   }
-  .missing-icons {
+  .exclusive-icons {
     gap: 6px;
   }
   .search svg {
@@ -1169,7 +1243,7 @@ body:has(dialog[open]) {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.missing-icons {
+.exclusive-icons {
   flex-wrap: wrap;
   min-width: 0;
 }

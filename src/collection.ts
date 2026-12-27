@@ -85,6 +85,22 @@ export function progress(found: Set<string>, { all, heroes, exclusive, shared }:
   }
 }
 
+export type Ranked = ReturnType<typeof progress>['ranked'][number]
+export type Sort = { by: 'hero' | 'exclusives' | 'shared' | 'available'; descending: boolean }
+export const defaultSort: Sort = { by: 'available', descending: true }
+
+/** Expects heroes in ranked order, which breaks ties. */
+export function sortHeroes(ranked: Ranked[], { by, descending }: Sort) {
+  const compare = {
+    hero: (a: Ranked, b: Ranked) => a.name.localeCompare(b.name),
+    exclusives: (a: Ranked, b: Ranked) => a.missing.length - b.missing.length,
+    shared: (a: Ranked, b: Ranked) =>
+      a.mainMissing.length + a.flexMissing.length - b.mainMissing.length - b.flexMissing.length,
+    available: (a: Ranked, b: Ranked) => a.available - b.available,
+  }[by]
+  return [...ranked].sort((a, b) => (descending ? compare(b, a) : compare(a, b)))
+}
+
 export const storageKey = 'midway-of-madness.souvenirs.v1'
 
 export function serialize(found: Set<string>, local: LocalItem[]) {

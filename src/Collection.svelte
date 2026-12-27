@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { roster, type Item, type progress } from './collection'
+  import { roster, type Item, type Ranked, type Sort, type progress } from './collection'
   import Icon from './Icon.svelte'
   import Artwork from './Artwork.svelte'
   import Portrait from './Portrait.svelte'
@@ -9,12 +9,20 @@
     found,
     fresh,
     stats,
+    heroes,
+    shared,
+    sort = $bindable(),
     toggle,
+    sortShared,
   }: {
     found: Set<string>
     fresh: Set<string>
     stats: ReturnType<typeof progress>
+    heroes: Ranked[]
+    shared: ReturnType<typeof progress>['shared']
+    sort: Sort | undefined
     toggle: (id: string) => void
+    sortShared: () => void
   } = $props()
 
   const pools = ['main', 'flex'] as const
@@ -30,7 +38,7 @@
   let term = $derived(query.toLowerCase().trim().replaceAll("'", ''))
   const matches = (entry: { name: string }) => entry.name.toLowerCase().replaceAll("'", '').includes(term)
   let list = $derived(
-    stats.ranked.filter(
+    heroes.filter(
       (hero) =>
         (!hideHeroes || hero.missing.length) &&
         (matches(hero) ||
@@ -40,25 +48,37 @@
     ),
   )
   let pool = $derived(
-    stats.shared
-      .filter(
-        (item) =>
-          (!hideShared || !found.has(item.id)) &&
-          (matches(item) || item.main.some(matches) || item.flex.some(matches)),
-      )
-      .sort((a, b) => Number(found.has(a.id)) - Number(found.has(b.id))),
+    shared.filter(
+      (item) =>
+        (!hideShared || !found.has(item.id)) &&
+        (matches(item) || item.main.some(matches) || item.flex.some(matches)),
+    ),
   )
+
+  function show(index: number) {
+    if (index !== tab) sortShared()
+    tab = index
+  }
 
   function open(name: string) {
     expanded = expanded.includes(name) ? expanded.filter((n) => n !== name) : [...expanded, name]
   }
 
+  function sortBy(by: Sort['by']) {
+    // Names start at A, counts start at the highest.
+    sort = { by, descending: sort?.by === by ? !sort.descending : by !== 'hero' }
+  }
+
   async function change(id: string, button: HTMLButtonElement) {
     const top = button.getBoundingClientRect().top
+    const completed = stats.completed
     toggle(id)
+    // What was just completed should not vanish from under the pointer.
+    if (stats.completed > completed) hideHeroes = false
+    if (tab === 1) hideShared = false
     await tick()
-    // Keep an expanded hero in place when the missing count changes its rank.
-    if (button.isConnected && tab !== 1) window.scrollBy(0, button.getBoundingClientRect().top - top)
+    // Keep it in place when other completed entries appear above it.
+    if (button.isConnected) window.scrollBy(0, button.getBoundingClientRect().top - top)
   }
 </script>
 
@@ -83,10 +103,18 @@
   </button>
 {/snippet}
 
+{#snippet heading(by: Sort['by'], label: string)}
+  {@const active = sort?.by === by}
+  <button class:active aria-pressed={active} title={'Sort by ' + label.toLowerCase()} onclick={() => sortBy(by)}>
+    {label}
+    <Icon name={!active ? 'unsorted' : sort?.descending ? 'descending' : 'ascending'} size={13} />
+  </button>
+{/snippet}
+
 <div class="tools">
   <nav aria-label="Collection views">
     {#each tabs as t, i}
-      <button class:active={tab === i} aria-pressed={tab === i} onclick={() => (tab = i)}>
+      <button class:active={tab === i} aria-pressed={tab === i} onclick={() => show(i)}>
         <Icon name={t.icon} size={19} />{t.title}
       </button>
     {/each}
@@ -116,7 +144,7 @@
 </div>
 
 {#if term && tab === 0 && pool.some(matches)}
-  <button class="cross-search" onclick={() => (tab = 1)}>
+  <button class="cross-search" onclick={() => show(1)}>
     Show matching shared souvenirs ({pool.filter(matches).length})
   </button>
 {/if}
@@ -148,15 +176,16 @@
   </div>
 {:else}
   <p class="explain">
-    Heroes with the most missing souvenirs come first. The total includes exclusives, main and flex picks.
+    Available counts every souvenir a hero is missing: exclusives, main and flex picks. Select a souvenir icon
+    to mark it as collected, or a column title to sort.
   </p>
   <div class="table">
     <div class="labels hero-grid">
-      <span>Hero</span>
-      <span>Exclusives</span>
-      <span>Missing exclusives</span>
-      <span>Missing shared</span>
-      <span>Available <Icon name="sort" size={15} /></span>
+      {@render heading('hero', 'Hero')}
+      {@render heading('exclusives', 'Exclusives')}
+      <span>Exclusive souvenirs</span>
+      {@render heading('shared', 'Missing shared')}
+      {@render heading('available', 'Available')}
     </div>
     {#each list as hero (hero.name)}
       {@const n = hero.missing.length}
@@ -164,13 +193,13 @@
       {@const active = expanded.includes(hero.name)}
       {@const updated = hero.exclusive.some((item) => fresh.has(item.id))}
       <div class="hero-row" class:opened={active} class:updated>
-        <button class="hero-grid row" aria-expanded={active} onclick={() => open(hero.name)}>
-          <span class="identity">
+        <div class="hero-grid row">
+          <button class="identity expand" aria-expanded={active} onclick={() => open(hero.name)}>
             <Portrait index={hero.index} />
             <span>
               {hero.name}{#if updated}<small>New</small>{/if}
             </span>
-          </span>
+          </button>
           <span class="count">
             <span class="fraction">
               <span>{total - n} <span class="muted">/ {total}</span></span>
@@ -182,11 +211,19 @@
               {#if n}<i></i>{n} missing{:else}<Icon name="check" size={14} />Complete{/if}
             </span>
           </span>
-          <span class="missing-icons">
-            {#each hero.missing as item}
-              <Artwork {item} />
-            {:else}
-              <span class="muted">All collected</span>
+          <span class="exclusive-icons">
+            {#each hero.exclusive as item (item.id)}
+              {@const got = found.has(item.id)}
+              <button
+                class="toggle"
+                class:got
+                aria-pressed={got}
+                aria-label={item.name}
+                onclick={(e) => change(item.id, e.currentTarget)}
+              >
+                <Artwork {item} />
+                {#if got}<span class="mark"><Icon name="check" size={10} /></span>{/if}
+              </button>
             {/each}
           </span>
           <span class="pool-totals">
@@ -197,7 +234,7 @@
             <b>{hero.available}</b> total
           </span>
           <span class="chevron"><Icon name="down" /></span>
-        </button>
+        </div>
         {#if active}
           <div class="details">
             <h3>Hero exclusives</h3>

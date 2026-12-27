@@ -1,7 +1,17 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import Tutorial from './Tutorial.svelte'
-  import { collection, progress, serialize, deserialize, storageKey, type LocalItem } from './collection'
+  import {
+    collection,
+    progress,
+    serialize,
+    deserialize,
+    storageKey,
+    defaultSort,
+    sortHeroes,
+    type LocalItem,
+    type Sort,
+  } from './collection'
   import LocalItems from './LocalItems.svelte'
   import Icon from './Icon.svelte'
   import Collection from './Collection.svelte'
@@ -16,12 +26,26 @@
   let local = $state.raw<LocalItem[]>([])
   let catalogue = $derived(collection(local))
   let stats = $derived(progress(found, catalogue))
+  let sort = $state.raw<Sort | undefined>(defaultSort)
+  let order = $state.raw<string[]>([])
+  let heroes = $derived(
+    sort
+      ? sortHeroes(stats.ranked, sort)
+      : order.map((name) => stats.ranked.find((hero) => hero.name === name)!),
+  )
   const metrics = $derived([
     ['swords', 'Hero exclusives', stats.exclusiveCount, catalogue.exclusive.length],
     ['gem', 'Shared souvenirs', stats.sharedCount, catalogue.shared.length],
     ['medal', 'Completed heroes', stats.completed, catalogue.heroes.length],
   ] as const)
   let percentage = $derived(+((found.size / catalogue.all.length) * 100).toFixed(1))
+  // Missing souvenirs come first until one is toggled.
+  let sharedOrder = $state.raw<string[]>()
+  let shared = $derived(
+    sharedOrder
+      ? sharedOrder.map((id) => stats.shared.find((item) => item.id === id)!)
+      : [...stats.shared].sort((a, b) => Number(found.has(a.id)) - Number(found.has(b.id))),
+  )
   let screenshot = $state<File>()
   let imagePicker: HTMLInputElement
   let cameraPicker: HTMLInputElement
@@ -59,6 +83,10 @@
   }
 
   function toggle(id: string) {
+    // Freeze the lists so nothing moves around while souvenirs are being marked.
+    order = heroes.map((hero) => hero.name)
+    sort = undefined
+    sharedOrder = shared.map((item) => item.id)
     const next = new Set(found)
     if (!next.delete(id)) next.add(id)
     if (fresh.has(id)) fresh = new Set([...fresh].filter((i) => i !== id))
@@ -67,6 +95,7 @@
 
   function editLocal(item: LocalItem, remove = false) {
     const next = new Set(found)
+    sharedOrder = undefined
     if (remove) {
       next.delete(item.id)
       fresh = new Set([...fresh].filter((id) => id !== item.id))
@@ -80,6 +109,8 @@
 
   function apply(next: Set<string>, updated: LocalItem[]) {
     local = updated
+    sort = defaultSort
+    sharedOrder = undefined
     fresh = new Set(hasCollection ? [...next].filter((id) => !found.has(id)) : [])
     save(next)
     status = warning ? '' : fresh.size ? 'Scan saved. ' + fresh.size + ' newly collected.' : 'Scan saved.'
@@ -89,6 +120,8 @@
   function reset() {
     if (!confirm('Reset all progress and remove locally added souvenirs in this browser?')) return
     local = []
+    sort = defaultSort
+    sharedOrder = undefined
     fresh = new Set()
     save(new Set(), true)
     status = warning ? '' : 'Progress reset.'
@@ -259,7 +292,16 @@
     {#if local.length}
       <LocalItems {local} {found} {toggle} edit={editLocal} />
     {/if}
-    <Collection {stats} {found} {fresh} {toggle} />
+    <Collection
+      {stats}
+      {heroes}
+      {shared}
+      bind:sort
+      {found}
+      {fresh}
+      {toggle}
+      sortShared={() => (sharedOrder = undefined)}
+    />
     <footer>
       <p>Progress saves in this browser. Screenshots and photos stay on your device.</p>
       <p>
